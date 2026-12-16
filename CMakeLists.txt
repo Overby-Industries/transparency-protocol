@@ -9,7 +9,8 @@ project(otb1 LANGUAGES CXX VERSION 0.1.0)
 #     add_subdirectory(path/to/transparency-protocol)
 #     target_link_libraries(your_target PRIVATE otb1::otb1)
 #
-# That builds only the library. The tests and the otb1_check tool are built
+# That builds only the library, and libotf1 for its timestamps (from the
+# deps/telemetry-protocol submodule, unless the parent provides otf1::otf1). The tests and the otb1_check tool are built
 # when this repository is the top-level project.
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -21,13 +22,31 @@ endif()
 option(OTB1_BUILD_TESTS "Build the libotb1 test suite" ${OTB1_IS_TOP_LEVEL})
 option(OTB1_BUILD_TOOLS "Build the otb1_check command-line tool" ${OTB1_IS_TOP_LEVEL})
 
+# Timestamps come from libotf1 (telemetry-protocol), the one implementation
+# of an Overby timestamp; libotb1 keeps no copy of its own. A parent project
+# that already provides otf1::otf1 (the Overby Ledger's bridge, Starlifter OS)
+# gets its own: the submodule is only added when the target does not exist,
+# so two copies of one library never collide.
+if(NOT TARGET otf1::otf1)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/deps/telemetry-protocol/CMakeLists.txt")
+        message(FATAL_ERROR
+            "libotb1 takes its timestamp code from libotf1, and the telemetry-protocol "
+            "submodule is missing. Fetch it with:\n"
+            "    git submodule update --init\n"
+            "or provide otf1::otf1 from the parent project before adding this one.")
+    endif()
+    add_subdirectory(deps/telemetry-protocol ${CMAKE_CURRENT_BINARY_DIR}/deps/otf1)
+endif()
+
 add_library(otb1 STATIC
     cpp/src/json.cpp
-    cpp/src/time.cpp
     cpp/src/otb1.cpp
 )
 
 add_library(otb1::otb1 ALIAS otb1)
+
+# Public: otb1/time.hpp names libotf1's functions.
+target_link_libraries(otb1 PUBLIC otf1::otf1)
 
 target_compile_features(otb1 PUBLIC cxx_std_17)
 set_target_properties(otb1 PROPERTIES CXX_EXTENSIONS OFF)

@@ -22,6 +22,7 @@ the right shape: 2025-02-30T00:00:00Z is rejected. JSON Schema leaves
 reads "pattern" the way JSON Schema defines it, as an ECMA-262 regular
 expression, where "$" means the very end of the string.
 """
+import importlib.util
 import json
 import re
 import sys
@@ -36,53 +37,39 @@ except ImportError:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "schema" / "otb-1.schema.json"
 
-_RFC3339 = re.compile(
-    r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})"
-    r"(?:\.([0-9]+))?(?:Z|([+-])([0-9]{2}):([0-9]{2}))"
-)
-_DAYS_IN_MONTH = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+# Timestamps are parsed by telemetry-protocol's validator (the
+# deps/telemetry-protocol submodule), the same rules libotf1 and so libotb1
+# apply: OTB-1 writes times exactly as OTF-1 does, and keeping one copy of
+# the rules means a fix reaches every format at once. It is loaded under its
+# own name, since it is also called validate.py.
+_OTF1_VALIDATE = REPO_ROOT / "deps" / "telemetry-protocol" / "tools" / "validate.py"
 
 
-def _days_from_civil(year, month, day):
-    """Days from 1970-01-01 to a proleptic-Gregorian date (any year)."""
-    year -= month <= 2
-    era = (year if year >= 0 else year - 399) // 400
-    year_of_era = year - era * 400
-    day_of_year = (153 * (month - 3 if month > 2 else month + 9) + 2) // 5 + day - 1
-    day_of_era = year_of_era * 365 + year_of_era // 4 - year_of_era // 100 + day_of_year
-    return era * 146097 + day_of_era - 719468
+def _load_timestamp_rules():
+    if not _OTF1_VALIDATE.exists():
+        print("The telemetry-protocol submodule is missing, and its validator parses "
+              "timestamps. Fetch it with: git submodule update --init", file=sys.stderr)
+        sys.exit(2)
+    spec = importlib.util.spec_from_file_location("otf1_validate", _OTF1_VALIDATE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_otf1_validate = _load_timestamp_rules()
 
 
 def parse_timestamp_ms(text):
     """An OTB-1 timestamp as milliseconds since the Unix epoch, or None.
 
-    The same rules as libotb1's parseTimestamp, so the schema validator and
-    the C++ decoder agree on what a timestamp is: uppercase T, 'Z' or a
-    numeric offset, optional fraction (truncated to milliseconds), and a
-    date and time that actually exist. A seconds value of 60 is allowed,
-    for a leap second.
+    telemetry-protocol's parse_timestamp_ms, the Python twin of libotf1's
+    parseTimestamp, which libotb1 uses: uppercase T, 'Z' or a numeric
+    offset, optional fraction (truncated to milliseconds), and a date and
+    time that actually exist. A seconds value of 60 is allowed, for a leap
+    second. An instant whose UTC year is outside 0000 to 9999, such as
+    9999-12-31T23:59:59-01:00, is refused, since it cannot be written back.
     """
-    match = _RFC3339.fullmatch(text)
-    if not match:
-        return None
-    year, month, day, hour, minute, second = (int(g) for g in match.groups()[:6])
-    fraction, sign, offset_hour, offset_minute = match.groups()[6:]
-    leap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
-    if not 1 <= month <= 12:
-        return None
-    days_in_month = 29 if month == 2 and leap else _DAYS_IN_MONTH[month - 1]
-    if not 1 <= day <= days_in_month or hour > 23 or minute > 59 or second > 60:
-        return None
-    offset = 0
-    if sign is not None:
-        if int(offset_hour) > 23 or int(offset_minute) > 59:
-            return None
-        offset = int(offset_hour) * 60 + int(offset_minute)
-        if sign == "-":
-            offset = -offset
-    ms = int((fraction or "0")[:3].ljust(3, "0"))
-    seconds = hour * 3600 + minute * 60 + second - offset * 60
-    return _days_from_civil(year, month, day) * 86400000 + seconds * 1000 + ms
+    return _otf1_validate.parse_timestamp_ms(text)
 
 
 def load_schema():

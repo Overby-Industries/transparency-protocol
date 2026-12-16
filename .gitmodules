@@ -1,0 +1,3 @@
+[submodule "deps/telemetry-protocol"]
+	path = deps/telemetry-protocol
+	url = https://github.com/Overby-Industries/telemetry-protocol.git
