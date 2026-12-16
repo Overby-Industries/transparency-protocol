@@ -22,6 +22,7 @@ This spec is now a real, enforceable [JSON Schema](schema/otb-1.schema.json)
 [`examples/`](examples/) and a validator in [`tools/validate.py`](tools/validate.py):
 
 ```bash
+git submodule update --init              # telemetry-protocol, for the timestamp rules
 pip install jsonschema
 python tools/validate.py                 # validates everything under examples/
 python tools/validate.py my-ledger-entry.json
@@ -38,14 +39,19 @@ it merges.
 
 The validator checks two things a JSON Schema validator usually leaves
 alone. A timestamp must be a real instant, so `2025-02-30T00:00:00Z` is
-rejected. And an investment id must match its pattern to the very end of
+rejected, and one whose UTC year has four digits, so
+`9999-12-31T23:59:59-01:00` (the year 10000 in UTC) is rejected too. And an investment id must match its pattern to the very end of
 the string, so `INV-2025-0001` followed by a stray newline is rejected too.
 
 ## C++ Reference Implementation
 
 [`cpp/`](cpp/) holds **libotb1**: the same format as a C++ value, with two
-functions that turn it into bytes and back. C++17, no dependencies beyond
-the standard library.
+functions that turn it into bytes and back. C++17. Its one dependency is
+libotf1, from [telemetry-protocol](https://github.com/Overby-Industries/telemetry-protocol),
+for timestamps: OTB-1 writes times exactly as OTF-1 does, so both formats
+share one implementation of them (and the validator shares its Python twin).
+It comes as the `deps/telemetry-protocol` submodule, so clone with
+`--recurse-submodules` or run `git submodule update --init`.
 
 ```cpp
 #include <otb1/otb1.hpp>
@@ -94,6 +100,9 @@ ctest --test-dir build --output-on-failure
 add_subdirectory(path/to/transparency-protocol)
 target_link_libraries(your_target PRIVATE otb1::otb1)
 ```
+
+A project that already provides `otf1::otf1` (by adding telemetry-protocol
+first) keeps its own, and the submodule is not used.
 
 **Check records with the C++ decoder** instead of the schema:
 

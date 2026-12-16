@@ -158,6 +158,10 @@ TIMESTAMPS = [
     "2016-12-31T23:59:60Z",        # a leap second
     "0000-01-01T00:00:00Z",
     "9999-12-31T23:59:59Z",
+    "9999-12-31T23:59:59+01:00",   # an offset that stays inside year 9999
+    "9999-12-31T23:59:59-01:00",   # an offset that carries it into year 10000
+    "9999-12-31T23:59:60Z",        # a leap second that does the same
+    "0000-01-01T00:00:00+01:00",   # an offset that carries it before year 0000
     "2025-02-29T00:00:00Z",        # not a leap year
     "2025-02-30T00:00:00Z",
     "2025-13-01T00:00:00Z",

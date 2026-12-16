@@ -69,6 +69,30 @@ void test_malformed_timestamps_are_refused() {
     CHECK(refuses("yesterday"));
 }
 
+void test_the_four_digit_year_is_the_edge() {
+    TEST("an instant whose UTC year has five digits, or none, is refused");
+
+    // The first and last instants a four-digit year can say.
+    const TimeMs first = -62167219200000LL;  // 0000-01-01T00:00:00Z
+    const TimeMs last = 253402300799999LL;   // 9999-12-31T23:59:59.999Z
+    CHECK(parsesTo("0000-01-01T00:00:00Z", first));
+    CHECK(parsesTo("9999-12-31T23:59:59.999Z", last));
+    CHECK_EQ(formatTimestamp(first), std::string("0000-01-01T00:00:00Z"));
+    CHECK_EQ(formatTimestamp(last), std::string("9999-12-31T23:59:59.999Z"));
+
+    // Written in 9999 or 0000, but an offset carries them past the edge:
+    // 10000-01-01T00:59:59Z and -0001-12-31T23:00:00Z, which no OTB-1
+    // timestamp can say. libotb1 used to accept the first and write it back
+    // as a five-digit year.
+    CHECK(refuses("9999-12-31T23:59:59-01:00"));
+    CHECK(refuses("9999-12-31T23:59:60Z"));  // a leap second past the last
+    CHECK(refuses("0000-01-01T00:00:00+01:00"));
+
+    // The same instants, written in range, are accepted.
+    CHECK(parsesTo("9999-12-31T22:59:59.999-01:00", last));
+    CHECK(parsesTo("0000-01-01T01:00:00+01:00", first));
+}
+
 }  // namespace
 
 void runTimeTests() {
@@ -76,4 +100,5 @@ void runTimeTests() {
     test_known_instants();
     test_round_trip_across_a_wide_range();
     test_malformed_timestamps_are_refused();
+    test_the_four_digit_year_is_the_edge();
 }
